@@ -1,0 +1,94 @@
+// © 2026 WealthPro Lab. All rights reserved. | wealthprolab@gmail.com
+// Trade Like a Desk. Execute with Clarity.
+// TradingView: WealthProLab | YouTube: @wealthprolab | GitHub: wealthprolab
+//
+// =========================================================================
+// WPTM STARTER TEMPLATE v1.0 — OPEN-SOURCE 4-CHANNEL PLUGIN EXAMPLE
+// =========================================================================
+// File: wptm_starter_template_v1.0.pine
+// Setup ID: 199 (CUSTOM_STARTER) | Compatible: WPTM Engine Core / Pro v1.2
+//
+// Purpose:
+// Minimal reference template showing developers how to connect any custom
+// Pine Script v6 entry idea to the WPTM 4-Channel Engine Bus. Replace the
+// example EMA cross condition in Section 2 with your own setup logic.
+//
+// 4-Channel Engine Bus Contract (Data Window Only):
+// • WP_Signal      :  1 = Long | -1 = Short | 0 = Flat / Reset
+// • WP_Entry_Price :  Stop-entry price (0.0 = Market order on next open)
+// • WP_Stop_Loss   :  Structural SL price (0.0 = Use Engine SL fallback)
+// • WP_Setup_ID    :  Locked integer tag (101–199 commercial / custom)
+//
+// Disclaimer: Educational template only. Not financial, investment, or
+// SEBI-registered advisory services. Test thoroughly before live use.
+
+//@version=6
+indicator("WPTM Starter Template v1.0 (4-Channel Bus)", shorttitle = "WPTM Starter", overlay = true)
+
+//=========================================================================
+// 1. LOCKED SETUP IDENTITY & OBSIDIAN SLATE PALETTE
+//=========================================================================
+const int SETUP_ID = 199
+
+color wpEmerald  = #00C896
+color wpCyan     = #38BDF8
+color wpCrimson  = #EF4444
+color wpIceWhite = #F1F5F9
+
+//=========================================================================
+// 2. SAMPLE ENTRY LOGIC (REPLACE THIS SECTION WITH YOUR OWN SETUP)
+//=========================================================================
+grpLogic = "SAMPLE SETUP PARAMETERS (REPLACE FREELY)"
+int  fastLen       = input.int(9,  "Fast EMA Length", minval = 1, group = grpLogic)
+int  slowLen       = input.int(21, "Slow EMA Length", minval = 2, group = grpLogic)
+bool useStructSL   = input.bool(true, "Send Candle Low/High as Structural SL", group = grpLogic, tooltip = "ON sends trigger candle Low/High as WP_Stop_Loss. OFF sends 0.0 so WPTM Engine applies its own ATR/Points SL.")
+bool marketEntry   = input.bool(true, "Use Market Order (0.0 Entry)", group = grpLogic, tooltip = "ON emits 0.0 for immediate next-bar market entry. OFF emits candle High/Low as a stop-entry trigger.")
+
+grpVis = "CHART VISUALS"
+bool showEMAs    = input.bool(true, "Show Sample EMAs", group = grpVis)
+bool showMarkers = input.bool(true, "Show Signal Markers", group = grpVis)
+
+float emaFast = ta.ema(close, fastLen)
+float emaSlow = ta.ema(close, slowLen)
+
+// Anti-repaint: evaluate entries strictly on confirmed bar close
+bool longTrigger  = barstate.isconfirmed and ta.crossover(emaFast, emaSlow)
+bool shortTrigger = barstate.isconfirmed and ta.crossunder(emaFast, emaSlow)
+
+//=========================================================================
+// 3. MAP SIGNALS TO THE 4-CHANNEL BUS
+//=========================================================================
+int   outSig   = longTrigger ? 1 : shortTrigger ? -1 : 0
+float outEntry = 0.0
+float outSL    = 0.0
+
+if outSig == 1
+    outEntry := marketEntry ? 0.0 : high
+    outSL    := useStructSL and low < close ? low : 0.0
+else if outSig == -1
+    outEntry := marketEntry ? 0.0 : low
+    outSL    := useStructSL and high > close ? high : 0.0
+
+//=========================================================================
+// 4. CHART VISUALS (DISPLAY.PANE — KEEPS DATA WINDOW CLEAN)
+//=========================================================================
+plot(showEMAs ? emaFast : na, "Fast EMA", color = wpEmerald, linewidth = 1, display = display.pane)
+plot(showEMAs ? emaSlow : na, "Slow EMA", color = wpCyan,    linewidth = 1, display = display.pane)
+
+plotshape(showMarkers and outSig == 1,  title = "Starter Long",  style = shape.triangleup,   location = location.belowbar, color = wpEmerald,  size = size.tiny, display = display.pane)
+plotshape(showMarkers and outSig == -1, title = "Starter Short", style = shape.triangledown, location = location.abovebar, color = wpIceWhite, size = size.tiny, display = display.pane)
+plot(useStructSL and outSig != 0 and outSL > 0 ? outSL : na, "Structural SL", color = wpCrimson, style = plot.style_cross, linewidth = 2, display = display.pane)
+
+//=========================================================================
+// 5. STANDALONE CHART ALERTS (OPTIONAL)
+//=========================================================================
+alertcondition(outSig == 1,  title = "Starter Long Signal",  message = "WPTM Starter Long | {{ticker}} {{interval}} | Close: {{close}}")
+alertcondition(outSig == -1, title = "Starter Short Signal", message = "WPTM Starter Short | {{ticker}} {{interval}} | Close: {{close}}")
+
+//=========================================================================
+// 6. WPTM 4-CHANNEL CONNECTOR BUS (DO NOT RENAME OR REORDER)
+//=========================================================================
+plot(outSig,   "WP_Signal",      display = display.data_window)
+plot(outEntry, "WP_Entry_Price", display = display.data_window)
+plot(outSL,    "WP_Stop_Loss",   display = display.data_window)
+plot(SETUP_ID, "WP_Setup_ID",    display = display.data_window)
